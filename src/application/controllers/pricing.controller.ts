@@ -1,30 +1,26 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Post, Param, Body, UseGuards } from '@nestjs/common';
 import { PricingService } from '../../domain/services/pricing.service';
-import { PrismaService } from '../../infrastructure/database/prisma.service'; // Adicione isto
+import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
+import { CalculateFareDto } from '../dtos/pricing.dto';
 
 @Controller('pricing')
 export class PricingController {
-  constructor(
-    private readonly pricingService: PricingService,
-    private readonly prisma: PrismaService // Injete o Prisma
-  ) {}
+  constructor(private readonly pricingService: PricingService) {}
 
   @Get('zones')
   async getZones() {
     return this.pricingService.getZones();
   }
 
-  // Corrigindo o calculateFare no Controller
-  @Get('calculate/:tripId')
-  async calculateFare(@Param('tripId') tripId: string) {
-    // 1. Busca a entidade completa no banco para atender a nova assinatura
-    const trip = await this.prisma.trip.findUnique({ where: { id: tripId } });
-    
-    if (!trip) {
-      throw new Error('Trip not found');
-    }
+  @Post('calculate')
+  @UseGuards(JwtAuthGuard)
+  async calculateByEstimate(@Body() dto: CalculateFareDto) {
+    return this.pricingService.calculateFromEstimate(dto.distanceKm, dto.timeMinutes, dto.zone);
+  }
 
-    // 2. Passa o objeto completo, não a string
-    return this.pricingService.calculateFare(trip as any);
+  @Get('calculate/:tripId')
+  @UseGuards(JwtAuthGuard)
+  async calculateFare(@Param('tripId') tripId: string) {
+    return this.pricingService.calculateFareByTripId(tripId);
   }
 }

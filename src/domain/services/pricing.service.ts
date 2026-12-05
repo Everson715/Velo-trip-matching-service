@@ -1,4 +1,4 @@
-import { Injectable, Inject } from '@nestjs/common';
+import { Injectable, Inject, NotFoundException } from '@nestjs/common';
 import { CreateTripDto } from '../../application/dtos/create-trip.dto';
 import { Trip } from '../entities/trip.entity';
 import { IPricingRepository, I_PRICING_REPOSITORY } from '../interfaces/pricing.repository.interface';
@@ -32,6 +32,30 @@ export class PricingService {
       min_fare: baseMin * surge.multiplier, 
       max_fare: baseMax * surge.multiplier,
       surge_multiplier: surge.multiplier
+    };
+  }
+
+  async calculateFareByTripId(tripId: string) {
+    const trip = await this.pricingRepository.findById(tripId);
+    if (!trip) {
+      throw new NotFoundException('Trip not found');
+    }
+    return this.calculateFare(trip as any);
+  }
+
+  async calculateFromEstimate(distanceKm: number, timeMinutes: number, zone: string) {
+    const baseFare = 5.0;
+    const pricePerKm = 1.5;
+    const pricePerMin = 0.35;
+    const surge = await this.getSurge(0, 0);
+    const total = Number(((baseFare + pricePerKm * distanceKm + pricePerMin * timeMinutes) * surge.multiplier).toFixed(2));
+
+    return {
+      zone,
+      distance_km: distanceKm,
+      time_minutes: timeMinutes,
+      surge_multiplier: surge.multiplier,
+      estimated_fare: total,
     };
   }
 

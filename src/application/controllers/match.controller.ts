@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Delete, Patch, Param, Body, UseGuards, Query } from '@nestjs/common';
+import { Controller, Post, Get, Delete, Patch, Param, Body, UseGuards, Query, Headers } from '@nestjs/common';
 import { MatchService } from '../../domain/services/match.service';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { RolesGuard } from '../../auth/roles.guard';
@@ -19,8 +19,8 @@ export class MatchController {
   }
 
   @Get('status/:trip_id')
-  async getStatus(@Param('trip_id') tripId: string) {
-    return this.matchService.getStatus(tripId);
+  async getStatus(@CurrentUser() user, @Param('trip_id') tripId: string) {
+    return this.matchService.getStatusForUser(tripId, user);
   }
 
   @Delete('cancel/:trip_id')
@@ -62,7 +62,11 @@ export class MatchController {
 
   @Patch('trip/:trip_id/complete')
   @Roles('DRIVER')
-  async completeTrip(@CurrentUser() user, @Param('trip_id') tripId: string) {
-    return this.matchService.completeTrip(user.userId, tripId);
+  async completeTrip(
+    @CurrentUser() user,
+    @Param('trip_id') tripId: string,
+    @Headers('authorization') authHeader?: string,
+  ) {
+    return this.matchService.completeTrip(user.userId, tripId, authHeader);
   }
 }

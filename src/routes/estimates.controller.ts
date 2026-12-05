@@ -2,7 +2,7 @@ import { Controller, Post, Get, Body, Query, UseGuards } from '@nestjs/common';
 import { EstimatesService } from './estimates.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
-@Controller('api/v1/estimates')
+@Controller('estimates')
 @UseGuards(JwtAuthGuard)
 export class EstimatesController {
   constructor(private readonly estimatesService: EstimatesService) {}

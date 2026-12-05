@@ -5,10 +5,15 @@ import { PaymentIntegrationClient } from './payment.client';
 @Injectable()
 export class StripePaymentGateway implements IPaymentGateway {
   constructor(
-    @Inject('PAYMENT_INTEGRATION_CLIENT') private paymentClient: PaymentIntegrationClient
+    @Inject('PAYMENT_INTEGRATION_CLIENT') private paymentClient: PaymentIntegrationClient,
   ) {}
 
-  async capturePayment(tripId: string, amount: number, passengerId: string): Promise<boolean> {
-    return this.paymentClient.capturePayment(tripId, amount, passengerId);
+  async capturePayment(
+    tripId: string,
+    amount: number,
+    passengerId: string,
+    authHeader?: string,
+  ): Promise<boolean> {
+    return this.paymentClient.capturePayment(tripId, amount, passengerId, authHeader);
   }
 }

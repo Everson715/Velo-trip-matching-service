@@ -3,7 +3,7 @@ import { INestApplication, ValidationPipe, ExecutionContext, UnauthorizedExcepti
 import * as request from 'supertest';
 import { randomUUID } from 'crypto';
 import { AppModule } from './../src/app.module';
-import { PrismaService } from '../src/prisma/prisma.service';
+import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { JwtAuthGuard } from '../src/auth/jwt-auth.guard';
 import { TripStatus } from '@prisma/client';
 

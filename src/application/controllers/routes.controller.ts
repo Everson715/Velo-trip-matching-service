@@ -2,7 +2,7 @@ import { Controller, Post, Get, Patch, Param, Body, UseGuards } from '@nestjs/co
 import { RoutesService } from '../../domain/services/routes.service';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 
-@Controller('api/v1/routes')
+@Controller('routes')
 @UseGuards(JwtAuthGuard)
 export class RoutesController {
   constructor(private readonly routesService: RoutesService) {}

@@ -33,6 +33,20 @@ export class MatchService {
     return trip;
   }
 
+  async getStatusForUser(tripId: string, user: { userId: string; roles?: string[] }) {
+    const trip = await this.getStatus(tripId);
+    const roles = (user?.roles || []).map((r) => r.toUpperCase());
+    const isAdmin = roles.includes('ADMIN');
+    const isOwner =
+      trip.passenger_id === String(user.userId) ||
+      (trip.driver_id !== null && trip.driver_id !== undefined && trip.driver_id === String(user.userId));
+
+    if (!isAdmin && !isOwner) {
+      throw new ForbiddenException('IDOR: You do not have permission to view this trip');
+    }
+    return trip;
+  }
+
   async cancelTrip(passengerId: any, tripId: string) {
     const trip = await this.getStatus(tripId);
     
@@ -59,7 +73,7 @@ export class MatchService {
     const trip = await this.tripRepository.assignDriverOptimistic(tripId, String(driverId));
 
     if (!trip) {
-      throw new BadRequestException('Trip already taken, cancelled or not found');
+      throw new ConflictException('Trip already taken, cancelled or not found');
     }
 
     return trip;
@@ -103,7 +117,7 @@ export class MatchService {
     return updated;
   }
 
-  async completeTrip(driverId: string, tripId: string) {
+  async completeTrip(driverId: string, tripId: string, authHeader?: string) {
     const trip = await this.getStatus(tripId);
 
     if (trip.driver_id !== String(driverId)) {
@@ -113,7 +127,7 @@ export class MatchService {
       throw new BadRequestException('Invalid state transition. Must be IN_PROGRESS.');
     }
 
-    const fareDetails = await this.pricingService.calculateFare(trip as any); // cast for now until pricing is fully refactored
+    const fareDetails = await this.pricingService.calculateFare(trip as any);
     const finalPrice = fareDetails.final_fare || Number(trip.estimated_price);
 
     const updated = await this.tripRepository.updateStatusSafe(tripId, TripStatus.IN_PROGRESS, TripStatus.COMPLETED, { 
@@ -126,11 +140,16 @@ export class MatchService {
 
     try {
       this.logger.log(`Chamando capturePayment para a trip: ${trip.id}`);
-      const paymentCaptured = await this.paymentGateway.capturePayment(trip.id, finalPrice, trip.passenger_id);
+      const paymentCaptured = await this.paymentGateway.capturePayment(
+        trip.id,
+        finalPrice,
+        trip.passenger_id,
+        authHeader,
+      );
       if (!paymentCaptured) {
         this.logger.warn(`Trip ${tripId} completed but payment capture failed.`);
       }
-    } catch (error) {
+    } catch (error: any) {
       this.logger.error(`Failed to capture payment for trip ${tripId}: ${error.message}`);
     }
 
