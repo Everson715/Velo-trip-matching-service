@@ -1,48 +1,39 @@
-# Velo Trip Matching Service
+# VELO — Trip Matching, Pricing & Routes Service (`Velo-trip-matching-service`)
 
-Este é o microsserviço responsável pelo gerenciamento do ciclo de vida das corridas (trip matching) da plataforma. Ele é construído utilizando [NestJS](https://nestjs.com/) e Prisma como ORM.
+Microsserviço responsável pelo ciclo de vida de corridas (máquina de estados), matching concorrente, precificação e rotas no ecossistema **VELO**.
 
-## Funcionalidades Implementadas
+## Stack & Segurança
+- **Linguagem / Framework:** TypeScript + NestJS 10 + Prisma ORM 5
+- **Banco de Dados:** PostgreSQL 15 dedicado (`velo_trips`) com migrations versionadas (`prisma/migrations`) aplicadas automaticamente no boot (`prisma migrate deploy`)
+- **Autenticação & RBAC:** Validação assíncrona RS256 via **JWKS** (`jwks-rsa` apontando para `/api/v1/auth/certs`) com validação estrita de `issuer`, `audience` e `exp`; `RolesGuard` (`PASSENGER` / `DRIVER`) e checagem de **IDOR** (`403 Forbidden`)
+- **Concorrência:** Lock otimista atômico via `updateMany` condicional (`assignDriverOptimistic` e `updateStatusSafe`) retornando `409 Conflict` em disputa simultânea
+- **Container:** Multi-stage build (`node:20-alpine`), execução non-root (`USER node`)
 
-O serviço gerencia as mudanças de estado de uma corrida (Trip), desde a solicitação inicial pelo passageiro até sua conclusão pelo motorista. Os estados possíveis são:
-`SEARCHING` -> `MATCHED` -> `ARRIVED` -> `IN_PROGRESS` -> `COMPLETED` (ou `CANCELLED`).
+## Arquitetura em Camadas
+- **Aplicação (`src/application`):** `MatchController`, `PricingController`, `RoutesController`, `EstimatesController` e DTOs com `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`).
+- **Domínio (`src/domain`):** Entidade `Trip`, máquina de estados (`SEARCHING → MATCHED → ARRIVED → IN_PROGRESS → COMPLETED | CANCELLED`), `MatchService`, `PricingService`, `RoutesService` e interfaces de repositório/gateway.
+- **Infraestrutura (`src/infrastructure`, `src/auth`):** `PrismaTripRepository`, `PrismaPricingRepository`, `PaymentIntegrationClient` (integração HTTP síncrona com `X-Idempotency-Key` e repasse de `Authorization` para `payment-finance-service`), `JwtStrategy` e `RolesGuard`.
 
-### Rotas da API (`/api/v1/match`)
+## Principais Endpoints (via API Gateway `/api/v1`)
 
-#### Passageiro (Requer Role: `PASSENGER`)
-* **`POST /request`**: Solicita uma nova corrida. O status inicial será `SEARCHING`. (Recebe `CreateTripDto`)
-* **`DELETE /cancel/:trip_id`**: Cancela uma corrida caso ela ainda esteja nos estados `SEARCHING` ou `MATCHED`.
+| Método | Rota | Papel (RBAC) | Descrição |
+|---|---|---|---|
+| `POST` | `/api/v1/match/request` | `PASSENGER` | Solicita nova corrida (`SEARCHING`) |
+| `GET` | `/api/v1/match/status/:trip_id` | Dono (`PASSENGER`/`DRIVER`) ou `ADMIN` | Consulta status da corrida (protegido contra IDOR) |
+| `DELETE` | `/api/v1/match/cancel/:trip_id` | `PASSENGER` (dono) | Cancela corrida em `SEARCHING`/`MATCHED` |
+| `GET` | `/api/v1/match/available-trips` | `DRIVER` | Lista corridas em busca (`SEARCHING`) |
+| `POST` | `/api/v1/match/accept` | `DRIVER` | Aceita corrida com trava atômica (`409` se já aceita) |
+| `PATCH` | `/api/v1/match/trip/:trip_id/arrive` | `DRIVER` (dono) | `MATCHED → ARRIVED` |
+| `PATCH` | `/api/v1/match/trip/:trip_id/start` | `DRIVER` (dono) | `ARRIVED → IN_PROGRESS` |
+| `PATCH` | `/api/v1/match/trip/:trip_id/complete` | `DRIVER` (dono) | `IN_PROGRESS → COMPLETED` e aciona captura de pagamento |
+| `POST` | `/api/v1/pricing/calculate` | Autenticado | Calcula estimativa de tarifa com surge |
+| `GET` | `/api/v1/pricing/zones` | Público | Lista zonas ativas de precificação |
+| `POST` | `/api/v1/routes/optimize` | Autenticado | Otimização de rota |
 
-#### Motorista (Requer Role: `DRIVER`)
-* **`GET /available-trips?lat=x&lng=y`**: Lista corridas disponíveis (status `SEARCHING`).
-* **`POST /accept`**: Aceita uma corrida. Altera o status de `SEARCHING` para `MATCHED` e vincula o motorista à corrida. (Recebe `trip_id`)
-* **`POST /decline`**: Declina/recusa uma corrida proposta.
-* **`PATCH /trip/:trip_id/arrive`**: Informa que o motorista chegou ao local de embarque. Altera o status de `MATCHED` para `ARRIVED`.
-* **`POST /start`**: Inicia a viagem. Altera o status de `MATCHED` (ou `ARRIVED`) para `IN_PROGRESS`. (Recebe `TripActionDto` com `tripId`)
-* **`POST /complete`**: Finaliza a viagem. Altera o status de `IN_PROGRESS` para `COMPLETED`. Também contém o gatilho (stub) para integração de eventos de faturamento/notificação pós-corrida. (Recebe `TripActionDto` com `tripId`)
-
-#### Geral / Status
-* **`GET /status/:trip_id`**: Retorna o status e os dados atuais de uma corrida específica.
-
-## Autenticação e Autorização
-
-Todas as rotas sob `/api/v1/match` são protegidas por:
-- `JwtAuthGuard`: Exige um token JWT válido para identificar o usuário.
-- `RolesGuard`: Restringe o acesso aos endpoints baseando-se no papel do usuário (`PASSENGER` ou `DRIVER`), usando o decorador `@Roles()`.
-
-Além das roles, o serviço implementa validações de IDOR (Insecure Direct Object Reference) garantindo que:
-- Um passageiro só possa interagir com suas próprias corridas.
-- Um motorista só consiga iniciar/finalizar/atualizar as viagens com as quais ele mesmo foi pareado.
-
-## Como rodar o projeto
+## Testes & Build
 
 ```bash
-# Instalar dependências
-$ npm install
-
-# Executar em modo de desenvolvimento
-$ npm run start:dev
-
-# Executar em produção
-$ npm run start:prod
+npm run build
+npm test
 ```
+Suite Jest cobre controllers, `MatchService` (lock otimista `409` e IDOR `403`), `PricingService`, `RoutesService` e `EstimatesService`.

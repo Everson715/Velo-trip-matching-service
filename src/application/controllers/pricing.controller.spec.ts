@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PricingController } from './pricing.controller';
-import { PricingService } from './pricing.service';
+import { PricingService } from '../../domain/services/pricing.service';
 
 describe('PricingController', () => {
   let controller: PricingController;
@@ -8,7 +8,16 @@ describe('PricingController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PricingController],
-      providers: [PricingService],
+      providers: [
+        {
+          provide: PricingService,
+          useValue: {
+            getZones: jest.fn(),
+            calculateFromEstimate: jest.fn(),
+            calculateFareByTripId: jest.fn(),
+          },
+        },
+      ],
     }).compile();
 
     controller = module.get<PricingController>(PricingController);

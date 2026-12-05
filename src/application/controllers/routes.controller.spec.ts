@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { RoutesController } from './routes.controller';
-import { RoutesService } from './routes.service';
+import { RoutesService } from '../../domain/services/routes.service';
 
 describe('RoutesController', () => {
   let controller: RoutesController;
